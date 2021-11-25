@@ -16,7 +16,7 @@ database:
   timeout: 5
 
 gateway:
-  chain_id: 42261
+  chain_id: 42262
   http:
     host: "localhost"
     port: 8545
