@@ -1,22 +1,27 @@
+# Build oasis-web3-gateway
 FROM golang:1.18 AS oasis-web3-gateway
 
 COPY . /go/oasis-web3-gateway
 RUN cd oasis-web3-gateway && make build
 
-FROM ubuntu:20.04
+# Build emerald-dev
+FROM ubuntu:22.04
 
-ENV OASIS_CORE_VERSION=22.2.1
-ENV EMERALD_PARATIME_VERSION=9.0.1
+# Docker-specific variables
+ENV OASIS_CORE_VERSION=22.2.6
+ENV PARATIME_VERSION=10.0.0
+ENV PARATIME_NAME=emerald
+ENV GATEWAY__CHAIN_ID=0xa514
 
+# start.sh and spinup-oasis-stack.sh ENV variables.
 ENV OASIS_NODE=/oasis-node
 ENV OASIS_NET_RUNNER=/oasis-net-runner
 ENV OASIS_NODE_DATADIR=/serverdir/node
-ENV EMERALD_PARATIME=/emerald-paratime
-ENV EMERALD_WEB3_GATEWAY=/oasis-web3-gateway
-ENV EMERALD_WEB3_GATEWAY_CONFIG_FILE=/emerald-dev.yml
+ENV OASIS_WEB3_GATEWAY=/oasis-web3-gateway
 ENV OASIS_DEPOSIT=/oasis-deposit
-ENV PARATIME=${EMERALD_PARATIME}
-ENV PARATIME_VERSION=${EMERALD_PARATIME_VERSION}
+ENV OASIS_WEB3_GATEWAY_CONFIG_FILE=/localnet.yml
+ENV PARATIME=/runtime.elf
+ENV KEYMANAGER_BINARY=""
 
 ARG VERSION
 ARG DEBIAN_FRONTEND=noninteractive
@@ -28,10 +33,10 @@ RUN apt update -qq \
 	&& rm -rf /var/lib/apt/lists/*
 
 # oasis-web3-gateway binary, config, spinup-* scripts and staking_genesis.json.
-COPY --from=oasis-web3-gateway /go/oasis-web3-gateway/oasis-web3-gateway ${EMERALD_WEB3_GATEWAY}
-COPY --from=oasis-web3-gateway /go/oasis-web3-gateway/docker/emerald-dev/oasis-deposit/oasis-deposit ${OASIS_DEPOSIT}
-COPY docker/emerald-dev/emerald-dev.yml ${EMERALD_WEB3_GATEWAY_CONFIG_FILE}
-COPY docker/emerald-dev/start-emerald-dev.sh /
+COPY --from=oasis-web3-gateway /go/oasis-web3-gateway/oasis-web3-gateway ${OASIS_WEB3_GATEWAY}
+COPY --from=oasis-web3-gateway /go/oasis-web3-gateway/docker/common/oasis-deposit/oasis-deposit ${OASIS_DEPOSIT}
+COPY docker/common/localnet.yml ${OASIS_WEB3_GATEWAY_CONFIG_FILE}
+COPY docker/common/start.sh /
 COPY tests/tools/* /
 
 # Configure oasis-node and oasis-net-runner.
@@ -41,12 +46,11 @@ RUN tar xfvz "oasis_core_${OASIS_CORE_VERSION}_linux_amd64.tar.gz" \
 	&& mv "oasis_core_${OASIS_CORE_VERSION}_linux_amd64/oasis-node" "${OASIS_NODE}" \
 	&& mv "oasis_core_${OASIS_CORE_VERSION}_linux_amd64/oasis-net-runner" "${OASIS_NET_RUNNER}"
 
-# Configure Emerald ParaTime.
-RUN mkdir -p "$(dirname ${EMERALD_PARATIME})"
-ADD "https://github.com/oasisprotocol/emerald-paratime/releases/download/v${EMERALD_PARATIME_VERSION}/emerald-paratime.orc" "${EMERALD_PARATIME}.orc"
-RUN unzip "${EMERALD_PARATIME}.orc" \
-	&& mv runtime.elf "${EMERALD_PARATIME}" \
-	&& chmod a+x "${EMERALD_PARATIME}"
+# Configure the ParaTime.
+RUN mkdir -p "$(dirname ${PARATIME})"
+ADD "https://github.com/oasisprotocol/${PARATIME_NAME}-paratime/releases/download/v${PARATIME_VERSION}/localnet-${PARATIME_NAME}-paratime.orc" "/paratime.orc"
+RUN unzip "paratime.orc" \
+    && chmod a+x "runtime.elf"
 
 # Write VERSION information.
 RUN echo "${VERSION}" > /VERSION
@@ -60,4 +64,4 @@ EXPOSE 8545/tcp
 EXPOSE 8546/tcp
 
 USER root
-ENTRYPOINT ["/start-emerald-dev.sh"]
+ENTRYPOINT ["/start.sh"]
